@@ -1,0 +1,17 @@
+{
+  "name": "おかんじょう｜伝票から指で逃げる、飲み会のゲーム",
+  "short_name": "おかんじょう",
+  "description": "1台のスマホを全員で囲み、指を1本ずつ置くだけ。追いかけてくる伝票に捕まった人か、指を離した人の負けです。",
+  "lang": "ja",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#FFF4DC",
+  "theme_color": "#FFF4DC",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
