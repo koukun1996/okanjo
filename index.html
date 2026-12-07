@@ -93,6 +93,7 @@ body[data-mode="stage"] main{display:none}
 .fab:active{transform:translateY(2px);box-shadow:0 1px 0 var(--ink)}
 .fab:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 #mute{right:max(10px,env(safe-area-inset-right))}
+body[data-mode="setup"] #mute{position:absolute}   /* 準備画面では、スクロールしたら一緒に流れる（カードに重ならないように） */
 #mute .i-off{display:none}
 #mute[aria-pressed="true"] .i-on{display:none}
 #mute[aria-pressed="true"] .i-off{display:block}
@@ -1654,6 +1655,15 @@ body[data-mode="stage"] .debug{display:flex}
       },
       // sec 秒ぶん、計算だけを先に進める（until に mode 名を渡すと、その状態になった所で止まる）
       ff(sec, until) { const n = Math.round(sec / STEP); for (let i = 0; i < n; i += 1) { update(STEP); if (until && mode === until) break; } render(); return this.state(); },
+      // 1コマぶんの計算（1/60秒）と描画にかかる時間を、n 回の平均で返す（ミリ秒）
+      bench(n) {
+        const t0 = performance.now();
+        for (let i = 0; i < n; i += 1) { update(STEP); update(STEP); if (mode !== 'play') break; }
+        const t1 = performance.now();
+        for (let i = 0; i < n; i += 1) render();
+        const t2 = performance.now();
+        return { updateMs: Number(((t1 - t0) / n).toFixed(3)), renderMs: Number(((t2 - t1) / n).toFixed(3)), mode };
+      },
       liftBot() { $('dbg-lift').click(); return this.state(); },
       cancel() { voidRound(); return this.state(); },
       start() { toStage(); return this.state(); },
