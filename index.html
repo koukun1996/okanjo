@@ -453,6 +453,8 @@ body[data-mode="stage"] .debug{display:flex}
     KAMIZA_ZONE: 1 / 3,      // 上座の広さ（画面の上から、この割合）
 
     // --- 「逃げられた」の判定 ---
+    LIFT_GRACE_SEC: 0.35,    // 指が離れてから「食い逃げ」になるまでの猶予（秒）。0 で、離れた瞬間に負け
+    LIFT_REACH: 70,          // 猶予の間に、元の位置からこの距離までに置き直せば続行
     NEAR_MISS_PAD: 26,       // 当たる距離＋これ まで迫られてから、
     ESCAPE_DIST: 120,        // 当たる距離＋これ まで離れたら「逃げられた」
 
@@ -736,8 +738,20 @@ body[data-mode="stage"] .debug{display:flex}
     e.preventDefault();
     Sound.unlock();
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    if (mode !== 'place' && mode !== 'count') return;   // 本番中に増えた指は数えない
     const p = point(e);
+    if (mode === 'play') {
+      // 一瞬だけ浮いた指を、近くに置き直したら拾い直す。それ以外の、本番中に増えた指は数えない
+      let best = null, bd = TUNE.LIFT_REACH * S;
+      fingers.forEach((f) => { if (f.liftT != null) { const d = Math.hypot(f.x - p.x, f.y - p.y); if (d <= bd) { bd = d; best = f; } } });
+      if (best) {
+        fingers.delete(best.id);
+        best.id = e.pointerId; best.liftT = null; best.x = p.x; best.y = p.y;
+        fingers.set(best.id, best);
+        try { stage.setPointerCapture(e.pointerId); } catch (err) { /* 取れなくても動く */ }
+      }
+      return;
+    }
+    if (mode !== 'place' && mode !== 'count') return;
     if (addFinger(e.pointerId, p.x, p.y, false)) { try { stage.setPointerCapture(e.pointerId); } catch (err) { /* 取れなくても動く */ } }
   });
   stage.addEventListener('pointermove', (e) => {
@@ -746,10 +760,17 @@ body[data-mode="stage"] .debug{display:flex}
     // 無効試合や「もう一回」の後、置いたままの指を拾い直す
     if (mode === 'place' && (e.pointerType === 'touch' || e.buttons === 1)) addFinger(e.pointerId, p.x, p.y, false);
   });
+  let liftSeq = 0;
   function onUp(e) {
     const f = fingers.get(e.pointerId);
     if (!f) return;
-    if (mode === 'play') lose(f, 'lift', null);               // 指を離した＝食い逃げ
+    if (mode === 'play') {
+      // 指を離した＝食い逃げ。ただし一瞬の浮きは見逃す（猶予の間、円はその場に残り、伝票に触れれば負け）
+      if (f.bot || TUNE.LIFT_GRACE_SEC <= 0) { lose(f, 'lift', null); return; }
+      fingers.delete(f.id);
+      liftSeq += 1; f.id = 'lift' + liftSeq; f.liftT = 0;
+      fingers.set(f.id, f);
+    }
     else if (mode === 'place' || mode === 'count') removeFinger(f.id);
     else fingers.delete(f.id);
   }
@@ -978,6 +999,10 @@ body[data-mode="stage"] .debug{display:flex}
       Sound.closing();
     }
     for (let i = 0; i < slips.length; i += 1) updateSlip(slips[i], dt);
+    // 浮いたままの指：猶予を過ぎたら食い逃げ
+    for (const f of fingers.values()) {
+      if (f.liftT != null) { f.liftT += dt; if (f.liftT >= TUNE.LIFT_GRACE_SEC) { lose(f, 'lift', null); return; } }
+    }
     // 当たり判定：伝票が指の円に触れたら、その人の負け（標的でなくても）
     const hitR = (TUNE.FINGER_R + TUNE.SLIP_HIT_R) * S;
     for (let i = 0; i < slips.length; i += 1) {
@@ -1155,6 +1180,12 @@ body[data-mode="stage"] .debug{display:flex}
       ctx.lineWidth = 4 * S; ctx.strokeStyle = PAL.primary;
       ctx.beginPath(); ctx.arc(f.x, f.y, pr, 0, Math.PI * 2); ctx.stroke();
       ctx.setLineDash([]);
+    }
+    if (f.liftT != null) {
+      // 浮いている間：残りの猶予を、縮む朱色の輪で見せる
+      const left = clamp(1 - f.liftT / TUNE.LIFT_GRACE_SEC, 0, 1);
+      ctx.lineWidth = 5 * S; ctx.strokeStyle = PAL.primary;
+      ctx.beginPath(); ctx.arc(f.x, f.y, r + 9 * S, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left); ctx.stroke();
     }
     ctx.beginPath(); ctx.arc(f.x, f.y, r, 0, Math.PI * 2);
     ctx.globalAlpha = 0.3; ctx.fillStyle = col; ctx.fill(); ctx.globalAlpha = 1;
