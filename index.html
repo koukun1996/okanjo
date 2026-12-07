@@ -222,11 +222,11 @@ body[data-phase="count"] .fab,body[data-phase="play"] .fab,body[data-phase="over
 
 /* 見本モード（?debug=1）の操作バー */
 .debug{
-  position:fixed;z-index:21;left:50%;bottom:max(8px,env(safe-area-inset-bottom));transform:translateX(-50%);display:none;align-items:center;gap:6px;flex-wrap:wrap;justify-content:center;
-  max-width:calc(100% - 16px);padding:5px 8px;background:var(--ink);color:#fff;border-radius:14px;font-size:12px;font-weight:700;opacity:.92;
+  position:fixed;z-index:21;left:50%;bottom:max(6px,env(safe-area-inset-bottom));transform:translateX(-50%);display:none;align-items:center;gap:4px;justify-content:center;
+  max-width:calc(100% - 12px);padding:4px 8px;background:var(--ink);color:#fff;border-radius:12px;font-size:11px;font-weight:700;opacity:.9;white-space:nowrap;
 }
 body[data-mode="stage"] .debug{display:flex}
-.debug button{font:inherit;font-weight:700;font-size:12px;min-width:30px;min-height:30px;padding:2px 8px;color:var(--ink);background:#fff;border:0;border-radius:8px;cursor:pointer}
+.debug button{font:inherit;font-weight:700;font-size:11px;min-width:26px;min-height:28px;padding:2px 6px;color:var(--ink);background:#fff;border:0;border-radius:7px;cursor:pointer}
 .debug button[aria-pressed="true"]{background:var(--accent)}
 .toast{
   position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom));z-index:50;transform:translate(-50%,220%);max-width:calc(100% - 32px);
@@ -381,12 +381,11 @@ body[data-mode="stage"] .debug{display:flex}
 </main>
 
 <div id="debug" class="debug" hidden>
-  <span>見本モード</span>
-  <span>指</span>
+  <span>見本 指</span>
   <button type="button" data-bots="2">2</button><button type="button" data-bots="3">3</button><button type="button" data-bots="4">4</button><button type="button" data-bots="5">5</button>
   <button type="button" id="dbg-lift">食い逃げ</button>
-  <button type="button" id="dbg-void">無効試合</button>
-  <button type="button" id="dbg-speed">速さ×1</button>
+  <button type="button" id="dbg-void">無効</button>
+  <button type="button" id="dbg-speed">×1</button>
 </div>
 <div id="toast" class="toast" role="status"></div>
 
@@ -422,14 +421,14 @@ body[data-mode="stage"] .debug{display:flex}
     LEVELS: [
       { name: 'やさしい', v0: 115, v1: 400, a0: 480, a1: 1500, tire: 3.4, rest: 1.6, lungeWait: 3.2, windup: 0.42, second: 0 },
       { name: 'ふつう',   v0: 160, v1: 540, a0: 680, a1: 2200, tire: 4.4, rest: 1.2, lungeWait: 2.4, windup: 0.32, second: 0 },
-      { name: '鬼',       v0: 205, v1: 680, a0: 900, a1: 3000, tire: 5.4, rest: 0.9, lungeWait: 1.8, windup: 0.26, second: 20 },
+      { name: '鬼',       v0: 205, v1: 680, a0: 900, a1: 3000, tire: 5.4, rest: 0.9, lungeWait: 1.8, windup: 0.26, second: 15 },
     ],
 
     // --- 時間の流れ（必ず決着させる仕組み） ---
     RAMP_SEC: 45,            // v0 から v1 まで、この秒数をかけて速くなる
     CLOSING_SEC: 50,         // ここから「閉店」。伝票は休まなくなり、速さが毎秒かけ算で上がる
     CLOSING_GROWTH: 0.3,     // 閉店後の伸び。1秒ごとに e^0.3 ≒ 1.35倍
-    TIME_LIMIT_SEC: 60,      // 制限時間。過ぎたら、いちばん近い指へ一直線に向かう（ここで必ず終わる）
+    TIME_LIMIT_SEC: 60,      // 制限時間。過ぎたら、いちばん近い指へ一直線に向かい、約0.3秒で追いつく（ここで必ず終わる）
 
     // --- 疲労 ---
     FATIGUE_MIN: 0.42,       // 疲れ切る直前の速さ（元気な時を1として）
@@ -515,7 +514,13 @@ body[data-mode="stage"] .debug{display:flex}
   const easeOutCubic = (x) => 1 - Math.pow(1 - x, 3);
   const easeOutBack = (x) => 1 + 2.70158 * Math.pow(x - 1, 3) + 1.70158 * Math.pow(x - 1, 2);
   const reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-  const buzz = (p) => { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) { /* 振動できない端末（iPhoneなど）は何もしない */ } };
+  const buzz = (p) => {
+    try {
+      if (!navigator.vibrate) return;                                   // iPhoneなど、振動できない端末は何もしない
+      if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;   // 画面に触れる前は鳴らせない
+      navigator.vibrate(p);
+    } catch (e) { /* 何もしない */ }
+  };
   let lastLine = '';
   function pick(list) {
     let s = list[0];
@@ -843,7 +848,8 @@ body[data-mode="stage"] .debug{display:flex}
       // 制限時間：いちばん近い指へ一直線。ここで必ず決着する
       fingers.forEach((f) => { const d = Math.hypot(f.x - s.x, f.y - s.y); if (d < dist) { dist = d || 0.001; tg = f; } });
       s.target = tg; dx = tg.x - s.x; dy = tg.y - s.y;
-      s.vx = dx / dist * vNow; s.vy = dy / dist * vNow;
+      const v = Math.max(vNow, dist * 8);   // 離れているほど速い。どれだけ速く逃げても、約0.3秒で追いつく
+      s.vx = dx / dist * v; s.vy = dy / dist * v;
       if (s.state !== 'chase') setState(s, 'chase');
     } else if (s.state === 'chase') {
       if (!closing) s.stamina -= dt / L.tire;
@@ -1326,18 +1332,23 @@ body[data-mode="stage"] .debug{display:flex}
       ctx.beginPath(); ctx.arc(ghost.x, ghost.y, R, 0, Math.PI * 2); ctx.stroke();
       ctx.restore();
     }
+    // 負けた指を、朱色の輪で囲む
+    if (!ghost) {
+      ctx.save();
+      ctx.lineWidth = 5 * S; ctx.strokeStyle = PAL.primary;
+      ctx.beginPath(); ctx.arc(result.x, result.y, R + (10 + Math.sin(overT * 12) * 3) * S, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
     const a = clamp(overT / 0.22, 0, 1), sc = reduced ? 1 : lerp(2.4, 1, easeOutCubic(a));
     const text = result.how === 'lift' ? '食い逃げ！' : 'お会計！';
-    const fs = clamp(34 * S, 30, 46);
-    ctx.font = `900 ${fs}px ${FONT}`;
-    const tw = ctx.measureText(text).width;
-    const x = clamp(result.x, safe.l + tw / 2 + 14, Math.max(safe.l + tw / 2 + 14, W - safe.r - tw / 2 - 14));
-    let y = result.y - R - fs * 0.9;
-    if (y < safe.t + fs) y = result.y + R + fs * 0.9;
+    const fs = clamp(Math.min(W / (text.length + 1.2), H * 0.2), 40, 92);
+    // 画面の中央に大きく押す。負けた指が中央にいる時は、上か下へよける
+    let y = H / 2;
+    if (Math.abs(result.y - y) < R + fs * 1.4) y = result.y > H / 2 ? Math.max(H * 0.24, safe.t + fs) : Math.min(H * 0.76, H - safe.b - fs);
     ctx.save();
     ctx.globalAlpha = a;
-    ctx.translate(x, y); ctx.rotate(-0.1); ctx.scale(sc, sc);
-    label(text, 0, 0, fs, { color: PAL.primary, halo: PAL.white, haloW: fs * 0.34 });
+    ctx.translate(W / 2, y); ctx.rotate(-0.1); ctx.scale(sc, sc);
+    label(text, 0, 0, fs, { color: PAL.primary, halo: PAL.white, haloW: fs * 0.3 });
     ctx.restore();
   }
   function drawVoid() {
@@ -1580,28 +1591,39 @@ body[data-mode="stage"] .debug{display:flex}
       }
     }
     if (mode !== 'play') return;
-    const R = TUNE.FINGER_R * S, sense = TUNE.BOT_SENSE * S, wall = 80 * S;
+    const R = TUNE.FINGER_R * S, sense = TUNE.BOT_SENSE * S, reach = 110 * S;
     fingers.forEach((f) => {
       if (!f.bot) return;
-      let ax = 0, ay = 0;
-      slips.forEach((s) => {
-        const dx = f.x - s.x, dy = f.y - s.y, d = Math.hypot(dx, dy) || 0.001;
-        if (d < sense) { const w = Math.pow(1 - d / sense, 0.7) * 2.2; ax += dx / d * w; ay += dy / d * w; }
-      });
-      if (f.x < wall) ax += (1 - f.x / wall) * 1.6;
-      if (f.x > W - wall) ax -= (1 - (W - f.x) / wall) * 1.6;
-      if (f.y < wall) ay += (1 - f.y / wall) * 1.6;
-      if (f.y > H - wall) ay -= (1 - (H - f.y) / wall) * 1.6;
-      fingers.forEach((o) => {
-        if (o === f) return;
-        const dx = f.x - o.x, dy = f.y - o.y, d = Math.hypot(dx, dy) || 0.001;
-        if (d < R * 2.6) { ax += dx / d * 0.8; ay += dy / d * 0.8; }
-      });
-      f.wa += rand(-1, 1) * dt * 3;
-      ax += Math.cos(f.wa) * 0.12; ay += Math.sin(f.wa) * 0.12;
-      const m = Math.hypot(ax, ay), v = TUNE.BOT_SPEED * S * clamp(m, 0, 1);
-      const tvx = m > 0 ? ax / m * v : 0, tvy = m > 0 ? ay / m * v : 0;
-      f.vx += (tvx - f.vx) * Math.min(1, dt * 9); f.vy += (tvy - f.vy) * Math.min(1, dt * 9);
+      let near = Infinity;
+      slips.forEach((s) => { near = Math.min(near, Math.hypot(f.x - s.x, f.y - s.y)); });
+      let tvx = 0, tvy = 0;
+      if (near < sense) {
+        // 16方向を試して、点数のいちばん高い向きへ逃げる。
+        // 伝票から十分に離れたら、それ以上は逃げずに、壁や角から遠い場所を選ぶ（角に追い込まれにくくする）
+        let best = -Infinity, bx = 0, by = 0;
+        const ideal = 210 * S, vm = Math.hypot(f.vx, f.vy) || 1;
+        for (let i = 0; i < 16; i += 1) {
+          const a = i / 16 * Math.PI * 2;
+          const cx = clamp(f.x + Math.cos(a) * reach, R, W - R), cy = clamp(f.y + Math.sin(a) * reach, R, H - R);
+          let ds = Infinity;
+          slips.forEach((s) => {
+            const sx = s.x + s.vx * 0.2, sy = s.y + s.vy * 0.2;
+            ds = Math.min(ds, Math.hypot(cx - sx, cy - sy), Math.hypot((cx + f.x) / 2 - sx, (cy + f.y) / 2 - sy) * 1.4);
+          });
+          let score = Math.min(ds, ideal) * 1.6;
+          score += Math.min(cx, W - cx, 110 * S) * 0.7 + Math.min(cy, H - cy, 110 * S) * 0.7;
+          score += (Math.cos(a) * f.vx + Math.sin(a) * f.vy) / vm * 10;
+          fingers.forEach((o) => { if (o !== f) { const d = Math.hypot(cx - o.x, cy - o.y); if (d < R * 2.4) score -= (R * 2.4 - d) * 1.5; } });
+          if (score > best) { best = score; bx = cx - f.x; by = cy - f.y; }
+        }
+        const m = Math.hypot(bx, by) || 1, v = TUNE.BOT_SPEED * S * clamp(1.25 - near / sense, 0.35, 1);
+        tvx = bx / m * v; tvy = by / m * v;
+      } else {
+        // 遠い時は、ゆっくりうろうろする
+        f.wa += rand(-1, 1) * dt * 3;
+        tvx = Math.cos(f.wa) * 36 * S + (W / 2 - f.x) * 0.08; tvy = Math.sin(f.wa) * 36 * S + (H / 2 - f.y) * 0.08;
+      }
+      f.vx += (tvx - f.vx) * Math.min(1, dt * 10); f.vy += (tvy - f.vy) * Math.min(1, dt * 10);
       f.x = clamp(f.x + f.vx * dt, R * 0.7, W - R * 0.7); f.y = clamp(f.y + f.vy * dt, R * 0.7, H - R * 0.7);
     });
   }
@@ -1613,7 +1635,7 @@ body[data-mode="stage"] .debug{display:flex}
     const anyBot = () => Array.from(fingers.values()).filter((f) => f.bot);
     $('dbg-lift').addEventListener('click', () => { const b = anyBot(); if (mode === 'play' && b.length) lose(b[Math.floor(Math.random() * b.length)], 'lift', null); });
     $('dbg-void').addEventListener('click', () => voidRound());
-    $('dbg-speed').addEventListener('click', (e) => { debug.speed = debug.speed === 1 ? 4 : 1; e.currentTarget.textContent = `速さ×${debug.speed}`; e.currentTarget.setAttribute('aria-pressed', String(debug.speed !== 1)); });
+    $('dbg-speed').addEventListener('click', (e) => { debug.speed = debug.speed === 1 ? 4 : 1; e.currentTarget.textContent = `×${debug.speed}`; e.currentTarget.setAttribute('aria-pressed', String(debug.speed !== 1)); });
     // 自動の確認用。コンソールや自動操作から、時間を進めたり状態を読んだりできる
     window.__okanjo = {
       TUNE, settings, debug,
