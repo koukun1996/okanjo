@@ -4,7 +4,7 @@
 
 - 2〜5人用。登録もインストールもいりません。
 - 中身は `index.html` の1ファイルだけです。サーバー、ビルド、外部ライブラリは使っていません。
-- 公開URL（公開後）：https://koukun1996.github.io/okanjo/
+- 公開URL：https://koukun1996.github.io/okanjo/
 
 ## 遊び方
 
